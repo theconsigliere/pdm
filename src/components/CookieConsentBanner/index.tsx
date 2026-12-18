@@ -103,8 +103,17 @@ export const CookieConsentBanner = () => {
           Cookie Preferences
         </h5>
         <p className="pd__cookie-banner-text" id="pd-cookie-banner-text">
-          We use analytics cookies to understand site usage and improve your experience. Read our{' '}
-          <a href="/legal/privacy-policy">privacy policy</a> to learn more.
+          We use analytics cookies to understand site usage and improve your experience. Our forms
+          are protected by Google reCAPTCHA, which uses cookies and device data to detect spam and
+          abuse, subject to Google&apos;s{' '}
+          <a href="https://policies.google.com/privacy" rel="noopener noreferrer" target="_blank">
+            Privacy Policy
+          </a>{' '}
+          and{' '}
+          <a href="https://policies.google.com/terms" rel="noopener noreferrer" target="_blank">
+            Terms of Service
+          </a>
+          . Read our <a href="/legal/privacy-policy">privacy policy</a> to learn more.
         </p>
 
         <div className="pd__cookie-banner-actions">
