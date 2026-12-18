@@ -2,13 +2,34 @@
 import type { FormFieldBlock, Form as FormType } from '@payloadcms/plugin-form-builder/types'
 
 import { useRouter } from 'next/navigation'
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
+import Script from 'next/script'
 import { useForm, FormProvider } from 'react-hook-form'
 import RichText from '@/components/RichText'
 import type { DefaultTypedEditorState } from '@payloadcms/richtext-lexical'
 import { Button } from '@/components/Button'
 
 import { fields } from './fields'
+
+const RECAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+
+declare global {
+  interface Window {
+    grecaptcha?: {
+      ready: (cb: () => void) => void
+      execute: (siteKey: string, opts: { action: string }) => Promise<string>
+    }
+  }
+}
+
+const getRecaptchaToken = (): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const g = window.grecaptcha
+    if (!RECAPTCHA_SITE_KEY || !g) return reject(new Error('reCAPTCHA not loaded'))
+    g.ready(() => {
+      g.execute(RECAPTCHA_SITE_KEY, { action: 'form_submit' }).then(resolve, reject)
+    })
+  })
 
 export type FormBlockType = {
   blockName?: string
@@ -44,6 +65,8 @@ export const FormBlock: React.FC<
   const [hasSubmitted, setHasSubmitted] = useState<boolean>()
   const [error, setError] = useState<{ message: string; status?: string } | undefined>()
   const router = useRouter()
+  const [mountedAt, setMountedAt] = useState(0)
+  useEffect(() => setMountedAt(Date.now()), [])
 
   const onSubmit = useCallback(
     (data: FormFieldBlock[]) => {
@@ -51,7 +74,15 @@ export const FormBlock: React.FC<
       const submitForm = async () => {
         setError(undefined)
 
-        const dataToSend = Object.entries(data).map(([name, value]) => ({
+        // Honeypot: real users never see/fill this field. Pretend success to bots.
+        // Also treat submissions faster than 2s after page load as bots.
+        const { _hp, ...cleanData } = data as unknown as Record<string, unknown>
+        if (_hp || Date.now() - mountedAt < 2000) {
+          setHasSubmitted(true)
+          return
+        }
+
+        const dataToSend = Object.entries(cleanData).map(([name, value]) => ({
           field: name,
           value,
         }))
@@ -62,6 +93,8 @@ export const FormBlock: React.FC<
         }, 1000)
 
         try {
+          const recaptchaToken = await getRecaptchaToken().catch(() => '')
+
           const req = await fetch(`${window.location.origin}/api/form-submissions`, {
             body: JSON.stringify({
               form: formID,
@@ -69,6 +102,7 @@ export const FormBlock: React.FC<
             }),
             headers: {
               'Content-Type': 'application/json',
+              ...(recaptchaToken ? { 'x-recaptcha-token': recaptchaToken } : {}),
             },
             method: 'POST',
           })
@@ -109,11 +143,17 @@ export const FormBlock: React.FC<
 
       void submitForm()
     },
-    [router, formID, redirect, confirmationType],
+    [router, formID, redirect, confirmationType, mountedAt],
   )
 
   return (
     <div className="formBlock">
+      {RECAPTCHA_SITE_KEY && (
+        <Script
+          src={`https://www.google.com/recaptcha/api.js?render=${RECAPTCHA_SITE_KEY}`}
+          strategy="lazyOnload"
+        />
+      )}
       {enableIntro && introContent && !hasSubmitted && (
         <RichText className="formBlock__intro" data={introContent} enableGutter={false} />
       )}
@@ -152,6 +192,14 @@ export const FormBlock: React.FC<
                     }
                     return null
                   })}
+              </div>
+
+              {/* Honeypot */}
+              <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px' }}>
+                <label>
+                  Leave this field empty
+                  <input type="text" tabIndex={-1} autoComplete="off" {...(register as unknown as (name: string) => object)('_hp')} />
+                </label>
               </div>
 
               <Button form={formID} type="submit" className="btn btn--primary formBlock__submit">

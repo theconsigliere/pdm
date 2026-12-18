@@ -11,6 +11,7 @@ import { searchFields } from '@/search/fieldOverrides'
 import { beforeSyncWithSearch } from '@/search/beforeSync'
 import { vercelBlobStorage } from '@payloadcms/storage-vercel-blob'
 import { syncToMailchimp } from '@/hooks/syncToMailchimp'
+import { verifyRecaptcha } from '@/hooks/verifyRecaptcha'
 
 import { Page, Post } from '@/payload-types'
 
@@ -102,6 +103,7 @@ export const plugins: Plugin[] = [
     // 2. Runs the sync hook on every submission (it self-gates on the checkbox)
     formSubmissionOverrides: {
       hooks: {
+        beforeValidate: [verifyRecaptcha],
         afterChange: [syncToMailchimp],
       },
     },
